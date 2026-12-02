@@ -22,57 +22,45 @@ class Wahmbulance:
         self.front_right = Motor(Ports.PORT2)
         self.back_left = Motor(Ports.PORT10, True)
         self.back_right = Motor(Ports.PORT1)
-        self.stretch_motor = Motor(Ports.PORT20) # Motor in charge of the stretcher
+
+        # Motors in charge of turning
+        self.left_motors = MotorGroup(self.front_left, self.back_left)
+        self.right_motors = MotorGroup(self.front_right, self.back_right)
+
+        self.drivetrain = DriveTrain(self.left_motors, self.right_motors) # Group of motors in charge of driving
+
+        # Motors in charge of the stretcher
+        self.stretch_motor_1 = Motor(Ports.PORT11)
+        self.stretch_motor_2 = Motor(Ports.PORT20, True)
+        self.stretch_motors = MotorGroup(self.stretch_motor_1, self.stretch_motor_2)
 
         # Set the max torque for all motors to 40% to avoid overheating due to friction
-        self.front_left.set_max_torque(40, PERCENT)
-        self.front_right.set_max_torque(40, PERCENT)
-        self.back_left.set_max_torque(40, PERCENT)
-        self.back_right.set_max_torque(40, PERCENT)
-        self.stretch_motor.set_max_torque(40, PERCENT)
+        self.left_motors.set_max_torque(40, PERCENT)
+        self.right_motors.set_max_torque(40, PERCENT)
+        self.stretch_motors.set_max_torque(100, PERCENT)
+
+        self.stretch_motors.set_stopping(HOLD) # Make the motors hold when stopped instead of disengaging
 
     def drive(self, tilt_degree):
-        rpm = int(tilt_degree * 1.5) # y = 1.5x, where y is rpm and x is the amount the joystick is tilted
-        
-        # Spin all wheels in a given direction
-        # The base direction is FORWARD, but if the RPM of the wheels is negative, direction reverses
-        self.front_left.spin(FORWARD, rpm)
-        self.front_right.spin(FORWARD, rpm)
-        self.back_left.spin(FORWARD, rpm)
-        self.back_right.spin(FORWARD, rpm)
 
-    def turn(self, tilt_degree_l, tilt_degree_r):
-    
-        # By having a different measurement for each stick, the turn's intensity changes based on the right stick 
-        # but the initial velocity prior to the turn is kept
-        # May need testing
-        rpm_l = tilt_degree_l * 1.5
-        rpm_r = tilt_degree_r * 1.5
+        # Drive FORWARD
+        # Velocity is y = 1.5x, where y is the RPM and x is the tilt of the joystick
+        # If the value is negative, the drivetrain automatically reverses
+        self.drivetrain.drive(FORWARD, tilt_degree * 1.5, RPM)
 
-        # If the front left wheel and the back right wheel spin in opposite directions, the robot will turn whichever direction the RPM is (positiive forward, negative backward)
-        # The center of gravity of the turn should be in the center of the robot, I might change this later
-        # The front left wheel will spin with the initial velocity the robot is driving at
-        # The back right wheel will spin in reverse with the intensity of the turn based on how hard the right stick is tilted
-        self.front_left.spin(FORWARD, rpm_l)
-        self.back_right.spin(REVERSE, rpm_r)
-
-        # By spinning the wheels next to them in the reverse direction, the turn the original wheels produce is aided
-        # The turn will be dulled by the friction of the floor if these wheels stay still, I also might change this later
-        # I have to test this bit to see if I'm correct about the directions these wheels should spin to aid the turn, and the way that affects the cente of gravity
-        # These wheels turn with the speed of the right stick to aid in intensity
-        self.front_right.spin(REVERSE, rpm_r)
-        self.back_left.spin(FORWARD, rpm_r)
+    def turn(self, tilt_degree):
+        self.drivetrain.turn(RIGHT, tilt_degree * 1.5, RPM)
 
     def stretch(self, button=0): # button = 1 is UP, button = 2 is DOWN
-        if button == 1: self.stretch_motor.spin(FORWARD, 50)
-        elif button == 2: self.stretch_motor.spin(REVERSE, 50)
-        else: self.stretch_motor.stop()
+        if button == 1: self.stretch_motors.spin(FORWARD, 100)
+        elif button == 2:
+            self.stretch_motors.set_stopping(COAST) # Make it so that the motors disengage when stopped so gravity can act
+            self.stretch_motors.stop()
+        else:
+            self.stretch_motors.set_stopping(HOLD)
+            self.stretch_motors.stop()
 
-    def stop(self):
-        self.front_left.stop()
-        self.front_right.stop()
-        self.back_left.stop()
-        self.back_right.stop()
+    def stop(self): self.drivetrain.stop()
 
 wahmbulance = Wahmbulance()
 
@@ -81,20 +69,9 @@ def autonomous():
 
 def user_control():
     while True: # While true to consistently check the changing values on the robot (joystick position, etc.)
-        brain.screen.print(controller.axis3.position())
-        brain.screen.clear_screen()
-        brain.screen.new_line()
-
-        if controller.axis3.position() > 10 or controller.axis3.position() < -10:
-            wahmbulance.drive(controller.axis3.position())
-        else: wahmbulance.stop()
-
-        if controller.axis1.position() > 10 or controller.axis1.position() < -10:
-            wahmbulance.turn(controller.axis3.position(), controller.axis1.position())
-        else: wahmbulance.stop()
-
+        
         if controller.buttonUp.pressing(): wahmbulance.stretch(button=1)
-        elif controller.buttonDown.pressing(): wahmbulance.stretch(button=2)
-        else: wahmbulance.stop()
+        elif controller.buttonLeft.pressing(): wahmbulance.stretch(button=2)
+
 
 comp = Competition(user_control, autonomous) # Put both function in a Competition object so they can be called by the external VEX device
